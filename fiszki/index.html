@@ -42,9 +42,9 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:13
 <section id="learn">
 <div id="setup" class="panel">
 <h1>Hiszpański — polski</h1><p class="muted">Ucz się w obu kierunkach. Słówka i postęp zapisują się na tym urządzeniu.</p>
-<div class="field"><label for="direction">Kierunek nauki</label><select id="direction"><option value="es-pl">Hiszpański → polski</option><option value="pl-es">Polski → hiszpański</option></select></div>
+<div class="field"><label for="direction">Kierunek nauki</label><select id="direction"><option value="es-pl">Hiszpański → polski</option><option value="pl-es">Polski → hiszpański</option><option value="mixed">Mieszany</option></select></div>
 <div class="field"><label for="count">Liczba fiszek w serii</label><input id="count" type="number" min="1" max="200" value="20"></div>
-<div class="field"><label for="source">Jakie słówka ćwiczyć?</label><select id="source"><option value="all">Wszystkie</option><option value="new">Nowe</option><option value="review">Powtórki</option><option value="hard">Trudne</option></select></div>
+<div class="field"><label for="source">Jakie słówka ćwiczyć?</label><select id="source"><option value="all">Wszystkie</option><option value="new">Nowe</option><option value="review">Powtórki</option><option value="hard">Trudne</option><option value="progressive">Tryb progresywny</option></select></div>
 <button class="full" id="start">Rozpocznij naukę</button>
 <p class="notice">Odpowiedź pojawi się po naciśnięciu przycisku. Wymowa hiszpańska zostanie odtworzona automatycznie.</p>
 </div>
@@ -87,7 +87,7 @@ const SEED=[
 ['hola','cześć','👋'],['gracias','dziękuję','🙏'],['por favor','proszę','🙂'],['agua','woda','💧'],['comida','jedzenie','🍽️'],['pan','chleb','🍞'],['leche','mleko','🥛'],['manzana','jabłko','🍎'],['naranja','pomarańcza','🍊'],['aguacate','awokado','🥑'],['pera','gruszka','🍐'],['melocotón','brzoskwinia','🍑'],['fresa','truskawka','🍓'],['pollo','kurczak','🍗'],['pescado','ryba','🐟'],['carne','mięso','🥩'],['huevo','jajko','🥚'],['arroz','ryż','🍚'],['patata','ziemniak','🥔'],['cebolla','cebula','🧅'],['ajo','czosnek','🧄'],['tomate','pomidor','🍅'],['lechuga','sałata','🥬'],['calabacín','cukinia','🥒'],['calabaza','dynia','🎃'],['zanahoria','marchew','🥕'],['pepino','ogórek','🥒'],['limón','cytryna','🍋'],['cortar','kroić','🔪'],['trocear','pokroić na kawałki','🔪'],['filetear','filetować','🐟'],['sin espinas','bez ości','🐟'],['detrás','z tyłu','↩️'],['al fondo','w głębi','🏞️'],['delante','z przodu','➡️'],['sin','bez','🚫'],['con','z','➕'],['barato','tani','🏷️'],['caro','drogi','💶'],['joven','młody','🧑'],['tarde','późno / popołudnie','🌇'],['mañana','jutro / rano','🌅'],['ahora','teraz','⏰'],['siempre','zawsze','♾️'],['nunca','nigdy','🚫'],['quiero','chcę','🙋'],['tengo','mam','✋'],['voy a','zamierzam','🚶'],['aparte','osobno','↔️'],['entero','w całości','🍗'],['pedazos','kawałki','🧩'],['cabeza','głowa','🙂'],['sopa','zupa','🥣'],['mercado','targ','🛒'],['tienda','sklep','🏪'],['¿cuánto cuesta?','ile to kosztuje?','💶'],['buen provecho','smacznego','🍴'],['la pechuga','pierś z kurczaka','🍗'],['el cuchillo','nóż','🔪'],['la espalda','plecy','🧍'],['caliente','gorący','🔥']
 ];
 const KEY='espl_cards_v1',VOICE='espl_voice_v1',SESSION_KEY='espl_session_done_v1';
-let cards=load(),queue=[],index=0,good=0,bad=0,missedQueue=[],results=[],current=null,dir='es-pl',revealed=false,wordSort='newest',sessionFilter='all';
+let cards=load(),queue=[],index=0,good=0,bad=0,missedQueue=[],results=[],current=null,currentQueueItem=null,dir='es-pl',revealed=false,wordSort='newest',sessionFilter='all',progressiveMode=false,progressiveSessionNo=Number(localStorage.getItem('espl_progressive_session_v1')||0);
 let editingWordId=null;
 let sessionDone=loadSessionDone();
 function loadSessionDone(){try{const value=JSON.parse(localStorage.getItem(SESSION_KEY)||'[]');return new Set(Array.isArray(value)?value.map(String):[])}catch(e){return new Set()}}
@@ -96,14 +96,20 @@ function resetSession(){try{localStorage.removeItem(SESSION_KEY);sessionDone.cle
 function load(){try{let x=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(x)&&x.length)return x}catch(e){}return SEED.map((a,i)=>({id:'s'+i,es:a[0],pl:a[1],emoji:a[2],image:'',status:'new',seen:0,correct:0,wrong:0}))}
 function save(){localStorage.setItem(KEY,JSON.stringify(cards));updateSourceCounts()}
 function updateSourceCounts(){
- const counts={all:cards.length,new:cards.filter(c=>c.status==='new').length,review:cards.filter(c=>c.status==='review'&&!sessionDone.has(String(c.id))).length,hard:cards.filter(c=>c.status==='hard').length};
- const labels={all:'Wszystkie',new:'Nowe',review:'Powtórki',hard:'Trudne'};
+ const counts={all:cards.length,new:cards.filter(c=>c.status==='new').length,review:cards.filter(c=>c.status==='review'&&!sessionDone.has(String(c.id))).length,hard:cards.filter(c=>c.status==='hard').length,progressive:cards.filter(c=>['es-pl','pl-es'].some(d=>!isProgressiveMastered(c)&&progressiveDue(c,d))).length};
+ const labels={all:'Wszystkie',new:'Nowe',review:'Powtórki',hard:'Trudne',progressive:'Tryb progresywny'};
  Object.keys(labels).forEach(value=>{
   const option=el('source').querySelector('option[value="'+value+'"]');
   if(option)option.textContent=labels[value]+' ('+counts[value]+')';
  });
 }
 function el(id){return document.getElementById(id)}
+const PROGRESSIVE_INTERVALS=[1,2,3,5,8,13,21];
+const PROGRESSIVE_MASTER_LEVEL=4;
+function progressiveData(card){if(!card.progressive||typeof card.progressive!=='object')card.progressive={};for(const d of ['es-pl','pl-es']){const p=card.progressive[d];if(!p||typeof p!=='object')card.progressive[d]={level:0,due:0};else{p.level=Math.max(0,Math.min(PROGRESSIVE_INTERVALS.length-1,Number(p.level)||0));p.due=Math.max(0,Number(p.due)||0)}}return card.progressive}
+function progressiveDue(card,direction){const p=progressiveData(card)[direction];return p.level<PROGRESSIVE_MASTER_LEVEL&&p.due<=progressiveSessionNo}
+function isProgressiveMastered(card){const p=progressiveData(card);return p['es-pl'].level>=PROGRESSIVE_MASTER_LEVEL&&p['pl-es'].level>=PROGRESSIVE_MASTER_LEVEL}
+function updateProgressive(card,direction,known){const p=progressiveData(card)[direction];if(known)p.level=Math.min(PROGRESSIVE_INTERVALS.length-1,p.level+1);else p.level=Math.max(0,p.level-2);p.due=progressiveSessionNo+PROGRESSIVE_INTERVALS[p.level];card.progressiveUpdatedAt=Date.now();card.progressiveMastered=isProgressiveMastered(card)}
 updateSourceCounts();
 function showTab(name){['learn','words','studywords','settings'].forEach(x=>el(x).classList.toggle('hidden',x!==name));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(name==='words')renderWords();if(name==='studywords')renderHardWords()}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
@@ -182,9 +188,33 @@ async function findPicture(card,force=false,chooseOnly=false){
  save();if(el('words')&&!el('words').classList.contains('hidden'))renderWords();
 }
 function updateProgress(){let total=good+bad+1;el('counter').textContent=Math.min(index+1,queue.length)+' / '+queue.length;el('correct').textContent=good;el('wrong').textContent=bad;let done=good+bad,den=Math.max(1,queue.length+missedQueue.length);el('goodbar').style.width=(good/den*100)+'%';el('badbar').style.width=(bad/den*100)+'%'}
-function start(){dir=el('direction').value;let n=Math.max(1,Math.min(200,Number(el('count').value)||20)),filter=el('source').value;let pool=cards.filter(c=>filter==='all'||c.status===filter);if(!pool.length){alert('W tej kategorii nie ma jeszcze fiszek.');return}sessionFilter=filter;let remaining=pool.filter(c=>!sessionDone.has(String(c.id)));if(!remaining.length){if(cards.every(c=>sessionDone.has(String(c.id)))){sessionDone.clear();saveSessionDone();remaining=pool}else{alert('W tej sesji przerobiłeś już wszystkie fiszki z wybranej kategorii. Wybierz „Wszystkie” albo inną kategorię, aby kontynuować bieżącą sesję.');return}}queue=shuffle(remaining).slice(0,n);index=0;good=0;bad=0;missedQueue=[];results=[];el('setup').classList.add('hidden');el('finish').classList.add('hidden');el('study').classList.remove('hidden');nextCard()}
+function start(){
+ dir=el('direction').value;
+ const n=Math.max(1,Math.min(200,Number(el('count').value)||20)),filter=el('source').value;
+ progressiveMode=filter==='progressive';sessionFilter=filter;
+ if(progressiveMode){
+  const due=[];
+  cards.forEach(card=>{for(const d of ['es-pl','pl-es'])if(progressiveDue(card,d))due.push({card,dir:d})});
+  if(!due.length){const next=Math.min(...cards.flatMap(c=>['es-pl','pl-es'].filter(d=>!isProgressiveMastered(c)).map(d=>progressiveData(c)[d].due)).filter(x=>x>progressiveSessionNo));alert(Number.isFinite(next)?'W tej sesji nie ma jeszcze słów do powtórki. Najbliższe pojawią się za '+(next-progressiveSessionNo)+' sesji.':'Wszystkie słowa są opanowane w obu kierunkach.');return}
+  queue=shuffle(due).slice(0,n);
+ }else{
+  const pool=cards.filter(c=>filter==='all'||c.status===filter);
+  if(!pool.length){alert('W tej kategorii nie ma jeszcze fiszek.');return}
+  let remaining=pool.filter(c=>!sessionDone.has(String(c.id)));
+  if(!remaining.length){if(cards.every(c=>sessionDone.has(String(c.id)))){sessionDone.clear();saveSessionDone();remaining=pool}else{alert('W tej sesji przerobiłeś już wszystkie fiszki z wybranej kategorii. Wybierz „Wszystkie” albo inną kategorię, aby kontynuować bieżącą sesję.');return}}
+  queue=shuffle(remaining).slice(0,n).map(card=>({card,dir:dir==='mixed'?(Math.random()<.5?'es-pl':'pl-es'):dir}));
+ }
+ index=0;good=0;bad=0;missedQueue=[];results=[];el('setup').classList.add('hidden');el('finish').classList.add('hidden');el('study').classList.remove('hidden');nextCard();
+}
 function shuffle(a){return [...a].sort(()=>Math.random()-.5)}
-function nextCard(){if(revealSpeechTimer){clearTimeout(revealSpeechTimer);revealSpeechTimer=null}if(index>=queue.length){if(missedQueue.length){queue=missedQueue;missedQueue=[];index=0}else{finish();return}}current=queue[index];revealed=false;el('answerArea').classList.add('hidden');el('rating').classList.add('hidden');el('reveal').classList.remove('hidden');el('prompt').textContent=dir==='es-pl'?current.es:current.pl;el('answer').textContent=dir==='es-pl'?current.pl:current.es;el('picture').innerHTML=current.image?'<img alt="" data-local-image="'+escapeAttr(current.image)+'">':escapeHtml(current.emoji||'💬');if(current.image)hydrateImages(el('picture'));else findPicture(current);updateProgress()}
+function nextCard(){
+ if(revealSpeechTimer){clearTimeout(revealSpeechTimer);revealSpeechTimer=null}
+ if(index>=queue.length){if(missedQueue.length&&!progressiveMode){queue=missedQueue;missedQueue=[];index=0}else{finish();return}}
+ currentQueueItem=queue[index];current=currentQueueItem.card;dir=currentQueueItem.dir;revealed=false;
+ el('answerArea').classList.add('hidden');el('rating').classList.add('hidden');el('reveal').classList.remove('hidden');
+ el('prompt').textContent=dir==='es-pl'?current.es:current.pl;el('answer').textContent=dir==='es-pl'?current.pl:current.es;
+ el('picture').innerHTML=current.image?'<img alt="" data-local-image="'+escapeAttr(current.image)+'">':escapeHtml(current.emoji||'💬');if(current.image)hydrateImages(el('picture'));else findPicture(current);updateProgress();
+}
 
 // Lokalne przechowywanie zdjęć w IndexedDB — niezależnie od pamięci podręcznej przeglądarki.
 const IMAGE_DB='fiszki_espl_images_v1',IMAGE_STORE='images',imageObjectUrls=new Map();
@@ -225,8 +255,21 @@ if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
 
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function escapeAttr(s){return escapeHtml(s)}
 function reveal(){if(revealed)return;revealed=true;el('answerArea').classList.remove('hidden');el('rating').classList.remove('hidden');el('reveal').classList.add('hidden');if(revealSpeechTimer)clearTimeout(revealSpeechTimer);revealSpeechTimer=setTimeout(()=>{revealSpeechTimer=null;if(revealed&&current)speak(current.es)},1000)}
-function rate(known){current.seen=(current.seen||0)+1;if(known){good++;current.correct=(current.correct||0)+1;if(current.status==='new')current.status='review';else if(current.status==='hard'&&current.correct>=2)current.status='review';sessionDone.add(String(current.id));saveSessionDone();results.push({card:current,known:true})}else{bad++;current.wrong=(current.wrong||0)+1;current.status='hard';missedQueue.push(current);results.push({card:current,known:false})}save();index++;nextCard()}
-function finish(){el('study').classList.add('hidden');el('finish').classList.remove('hidden');let counts={new:0,review:0,hard:0};cards.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);el('newN').textContent=counts.new;el('reviewN').textContent=counts.review;el('hardN').textContent=counts.hard;const remaining=cards.filter(c=>(sessionFilter==='all'||c.status===sessionFilter)&&!sessionDone.has(String(c.id))).length;const remainingAll=cards.filter(c=>!sessionDone.has(String(c.id))).length;let sessionMessage=remainingAll===0?' Wszystkie fiszki w słowniku zostały przerobione. Przy następnym rozpoczęciu nauki zacznie się nowa sesja.':remaining===0?' Wszystkie fiszki z wybranej kategorii zostały już przerobione. Aby kontynuować bieżącą sesję, wybierz „Wszystkie” albo inną kategorię.':' W tej sesji pozostało jeszcze '+remaining+' fiszek z wybranej kategorii.';el('finishText').textContent='Wynik tej serii: '+good+' poprawnych, '+bad+' błędnych. Błędne odpowiedzi wracały do powtórki.'+sessionMessage}
+function rate(known){
+ current.seen=(current.seen||0)+1;
+ if(known){good++;current.correct=(current.correct||0)+1;if(current.status==='new')current.status='review';else if(current.status==='hard'&&current.correct>=2)current.status='review';if(!progressiveMode){sessionDone.add(String(current.id));saveSessionDone()}results.push({card:current,known:true,direction:dir})}
+ else{bad++;current.wrong=(current.wrong||0)+1;current.status='hard';if(!progressiveMode)missedQueue.push(currentQueueItem);results.push({card:current,known:false,direction:dir})}
+ if(progressiveMode){updateProgressive(current,dir,known);current.status=isProgressiveMastered(current)?'review':(current.status==='new'?'review':current.status)}
+ save();index++;nextCard();
+}
+function finish(){
+ if(progressiveMode){progressiveSessionNo++;localStorage.setItem('espl_progressive_session_v1',String(progressiveSessionNo))}
+ el('study').classList.add('hidden');el('finish').classList.remove('hidden');let counts={new:0,review:0,hard:0};cards.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);el('newN').textContent=counts.new;el('reviewN').textContent=counts.review;el('hardN').textContent=counts.hard;
+ const remaining=progressiveMode?cards.reduce((sum,c)=>sum+['es-pl','pl-es'].filter(d=>progressiveDue(c,d)).length,0):cards.filter(c=>(sessionFilter==='all'||c.status===sessionFilter)&&!sessionDone.has(String(c.id))).length;
+ const remainingAll=cards.filter(c=>!sessionDone.has(String(c.id))).length;
+ let sessionMessage=progressiveMode?' Zakończono sesję progresywną nr '+progressiveSessionNo+'. Do powtórki w tej sesji pozostaje: '+remaining+'.':remainingAll===0?' Wszystkie fiszki w słowniku zostały przerobione. Przy następnym rozpoczęciu nauki zacznie się nowa sesja.':remaining===0?' Wszystkie fiszki z wybranej kategorii zostały już przerobione. Aby kontynuować bieżącą sesję, wybierz „Wszystkie” albo inną kategorię.':' W tej sesji pozostało jeszcze '+remaining+' fiszek z wybranej kategorii.';
+ el('finishText').textContent='Wynik tej serii: '+good+' poprawnych, '+bad+' błędnych.'+(progressiveMode?' Postęp kierunków jest zapisywany oddzielnie.':' Błędne odpowiedzi wracały do powtórki.')+sessionMessage;
+}
 el('resetSession').onclick=resetSession;
 el('start').onclick=start;el('abort').onclick=()=>{if(confirm('Przerwać naukę? Dotychczasowe odpowiedzi zostaną zapisane.')){if('speechSynthesis'in window)speechSynthesis.cancel();el('study').classList.add('hidden');el('setup').classList.remove('hidden')}};el('reveal').onclick=reveal;el('speak').onclick=()=>speak(current.es);el('known').onclick=()=>rate(true);el('missed').onclick=()=>rate(false);el('again').onclick=()=>{el('finish').classList.add('hidden');el('setup').classList.remove('hidden')};
 function renderHardWords(){const hard=cards.filter(c=>c.status==='hard').sort((a,b)=>String(a.es).localeCompare(String(b.es),'es'));el('hardWordCount').textContent=hard.length+' trudnych słów';const list=el('hardWordList');if(!hard.length){list.innerHTML='<div class="hardEmpty" style="grid-column:1/-1">Nie ma jeszcze trudnych słów. Podczas nauki naciśnij „Nie wiedziałem”, aby dodać tu fiszkę.</div>';return}list.innerHTML='<div class="hardHead">HISZPAŃSKI</div><div class="hardHead">POLSKI</div>'+hard.map(c=>'<div class="hardCell es">' + escapeHtml(c.es) + '</div><div class="hardCell pl">' + escapeHtml(c.pl) + '</div>').join('')}
