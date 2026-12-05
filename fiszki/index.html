@@ -213,7 +213,7 @@ function nextCard(){
  currentQueueItem=queue[index];current=currentQueueItem.card;dir=currentQueueItem.dir;revealed=false;
  el('answerArea').classList.add('hidden');el('rating').classList.add('hidden');el('reveal').classList.remove('hidden');
  el('prompt').textContent=dir==='es-pl'?current.es:current.pl;el('answer').textContent=dir==='es-pl'?current.pl:current.es;
- el('picture').innerHTML=current.image?'<img alt="" data-local-image="'+escapeAttr(current.image)+'">':escapeHtml(current.emoji||'💬');if(current.image)hydrateImages(el('picture'));else findPicture(current);updateProgress();
+ if(dir==='es-pl'){el('picture').classList.add('hidden');el('picture').innerHTML=''}else{el('picture').classList.remove('hidden');el('picture').innerHTML=current.image?'<img alt="" data-local-image="'+escapeHtml(current.image)+'">':escapeHtml(current.emoji||'💬');if(current.image)hydrateImages(el('picture'));else findPicture(current)}updateProgress();
 }
 
 // Lokalne przechowywanie zdjęć w IndexedDB — niezależnie od pamięci podręcznej przeglądarki.
