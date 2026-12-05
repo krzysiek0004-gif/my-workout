@@ -263,7 +263,7 @@ function rate(known){
  save();index++;nextCard();
 }
 function finish(){
- if(progressiveMode){progressiveSessionNo++;localStorage.setItem('espl_progressive_session_v1',String(progressiveSessionNo))}
+ progressiveSessionNo++;localStorage.setItem('espl_progressive_session_v1',String(progressiveSessionNo));updateSourceCounts();
  el('study').classList.add('hidden');el('finish').classList.remove('hidden');let counts={new:0,review:0,hard:0};cards.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);el('newN').textContent=counts.new;el('reviewN').textContent=counts.review;el('hardN').textContent=counts.hard;
  const remaining=progressiveMode?cards.reduce((sum,c)=>sum+['es-pl','pl-es'].filter(d=>progressiveDue(c,d)).length,0):cards.filter(c=>(sessionFilter==='all'||c.status===sessionFilter)&&!sessionDone.has(String(c.id))).length;
  const remainingAll=cards.filter(c=>!sessionDone.has(String(c.id))).length;
