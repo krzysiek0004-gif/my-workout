@@ -206,7 +206,7 @@ async function findPicture(card,force=false,chooseOnly=false){
  }
  save();if(el('words')&&!el('words').classList.contains('hidden'))renderWords();
 }
-function updateProgress(){let total=good+bad+1;el('counter').textContent=Math.min(index+1,queue.length)+' / '+queue.length;el('correct').textContent=good;el('wrong').textContent=bad;let done=good+bad,den=Math.max(1,queue.length+missedQueue.length);el('goodbar').style.width=(good/den*100)+'%';el('badbar').style.width=(bad/den*100)+'%'}
+function updateProgress(){let total=good+bad+1;el('counter').textContent=Math.min(index+1,queue.length)+' / '+queue.length;el('correct').textContent=good;el('wrong').textContent=bad;let done=good+bad,den=Math.max(1,queue.length);el('goodbar').style.width=(good/den*100)+'%';el('badbar').style.width=(bad/den*100)+'%'}
 function start(){
  dir=el('direction').value;
  const n=Math.max(1,Math.min(200,Number(el('count').value)||20)),filter=el('source').value;
