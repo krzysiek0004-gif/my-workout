@@ -44,7 +44,7 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:13
 <h1>Hiszpański — polski</h1><p class="muted">Ucz się w obu kierunkach. Słówka i postęp zapisują się na tym urządzeniu.</p>
 <div class="field"><label for="direction">Kierunek nauki</label><select id="direction"><option value="es-pl">Hiszpański → polski</option><option value="pl-es">Polski → hiszpański</option><option value="mixed">Mieszany</option></select></div>
 <div class="field"><label for="count">Liczba fiszek w serii</label><input id="count" type="number" min="1" max="200" value="20"></div>
-<div class="field"><label for="source">Jakie słówka ćwiczyć?</label><select id="source"><option value="all">Wszystkie</option><option value="new">Nowe</option><option value="review">Powtórki</option><option value="hard">Trudne</option><option value="progressive">Powtórki adaptacyjne</option></select></div>
+<div class="field"><label for="source">Jakie słówka ćwiczyć?</label><select id="source"><option value="all">Wszystkie</option><option value="new">Nowe</option><option value="review">Powtórki</option><option value="hard">Trudne</option><option value="progressive">Fiszoteka</option></select></div>
 <button class="full" id="start">Rozpocznij naukę</button>
 <p class="notice">Odpowiedź pojawi się po naciśnięciu przycisku. Wymowa hiszpańska zostanie odtworzona automatycznie.</p>
 </div>
@@ -96,8 +96,8 @@ function resetSession(){try{localStorage.removeItem(SESSION_KEY);sessionDone.cle
 function load(){try{let x=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(x)&&x.length)return x}catch(e){}return SEED.map((a,i)=>({id:'s'+i,es:a[0],pl:a[1],emoji:a[2],image:'',status:'new',seen:0,correct:0,wrong:0}))}
 function save(){localStorage.setItem(KEY,JSON.stringify(cards));updateSourceCounts()}
 function updateSourceCounts(){
- const counts={all:cards.length,new:cards.filter(c=>c.status==='new').length,review:cards.filter(c=>c.status==='review'&&!sessionDone.has(String(c.id))).length,hard:cards.filter(c=>c.status==='hard').length,progressive:cards.reduce((sum,c)=>sum+['es-pl','pl-es'].filter(d=>adaptiveDue(c,d)).length,0)};
- const labels={all:'Wszystkie',new:'Nowe',review:'Powtórki',hard:'Trudne',progressive:'Powtórki adaptacyjne'};
+ const counts={all:cards.length,new:cards.filter(c=>c.status==='new').length,review:cards.filter(c=>c.status==='review'&&!sessionDone.has(String(c.id))).length,hard:cards.filter(c=>c.status==='hard').length,progressive:cards.reduce((sum,c)=>sum+['es-pl','pl-es'].filter(d=>adaptiveAvailable(c,d)).length,0)};
+ const labels={all:'Wszystkie',new:'Nowe',review:'Powtórki',hard:'Trudne',progressive:'Fiszoteka'};
  Object.keys(labels).forEach(value=>{
   const option=el('source').querySelector('option[value="'+value+'"]');
   if(option)option.textContent=labels[value]+' ('+counts[value]+')';
@@ -122,6 +122,7 @@ function adaptiveData(card){
  return card.adaptive;
 }
 function adaptiveDue(card,direction,now=Date.now()){const p=adaptiveData(card)[direction];return p.dueAt>0&&p.dueAt<=now}
+function adaptiveAvailable(card,direction,now=Date.now()){const p=adaptiveData(card)[direction];return p.dueAt===0||p.dueAt<=now}
 function updateAdaptive(card,direction,known){
  const p=adaptiveData(card)[direction],now=Date.now();p.lastReviewedAt=now;
  if(known){p.correct++;if(p.needsRecovery){p.level=0;p.needsRecovery=false}else p.level=Math.min(ADAPTIVE_INTERVALS_DAYS.length-1,p.level+1);p.dueAt=now+ADAPTIVE_INTERVALS_DAYS[p.level]*DAY_MS}
@@ -213,11 +214,11 @@ function start(){
  adaptiveMode=filter==='progressive';sessionFilter=filter;adaptiveDirections=dir==='mixed'?['es-pl','pl-es']:[dir];
  if(adaptiveMode){
   const directions=adaptiveDirections,due=[];
-  cards.forEach(card=>{for(const d of directions)if(adaptiveDue(card,d))due.push({card,dir:d})});
+  cards.forEach(card=>{for(const d of directions)if(adaptiveAvailable(card,d))due.push({card,dir:d})});
   if(!due.length){
    const future=cards.flatMap(c=>directions.map(d=>adaptiveData(c)[d].dueAt)).filter(t=>t>Date.now());
    const next=future.length?Math.min(...future):0;
-   alert(next?'Nie ma jeszcze fiszek do powtórki. Najbliższa: '+new Date(next).toLocaleString('pl-PL')+'.':'Nie ma jeszcze zaplanowanych powtórek w wybranym kierunku.');return;
+   alert(next?'Wszystkie słowa są już zaplanowane. Najbliższa powtórka: '+new Date(next).toLocaleString('pl-PL')+'.':'Nie znaleziono słów do nauki w wybranym kierunku.');return;
   }
   queue=shuffle(due).slice(0,n);
  }else{
@@ -279,7 +280,7 @@ if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function escapeAttr(s){return escapeHtml(s)}
 function reveal(){if(revealed)return;revealed=true;el('answerArea').classList.remove('hidden');el('rating').classList.remove('hidden');el('reveal').classList.add('hidden');if(revealSpeechTimer)clearTimeout(revealSpeechTimer);revealSpeechTimer=setTimeout(()=>{revealSpeechTimer=null;if(revealed&&current)speak(current.es)},1000)}
 function rate(known){
- current.seen=(current.seen||0)+1;updateAdaptive(current,dir,known);
+ current.seen=(current.seen||0)+1;if(adaptiveMode)updateAdaptive(current,dir,known);
  if(known){good++;current.correct=(current.correct||0)+1;if(current.status==='new')current.status='review';else if(current.status==='hard'&&current.correct>=2)current.status='review';if(!adaptiveMode){sessionDone.add(String(current.id));saveSessionDone()}results.push({card:current,known:true,direction:dir})}
  else{bad++;current.wrong=(current.wrong||0)+1;current.status='hard';results.push({card:current,known:false,direction:dir})}
  save();index++;nextCard();
@@ -290,8 +291,8 @@ function finish(){
  const directions=adaptiveDirections;
  const remaining=adaptiveMode?cards.reduce((sum,c)=>sum+directions.filter(d=>adaptiveDue(c,d)).length,0):cards.filter(c=>(sessionFilter==='all'||c.status===sessionFilter)&&!sessionDone.has(String(c.id))).length;
  const remainingAll=cards.filter(c=>!sessionDone.has(String(c.id))).length;
- let sessionMessage=adaptiveMode?' Zakończono serię powtórek adaptacyjnych. Pozostałe zaległe kierunki: '+remaining+'.':remainingAll===0?' Wszystkie fiszki w słowniku zostały przerobione. Przy następnym rozpoczęciu nauki zacznie się nowa sesja.':remaining===0?' Wszystkie fiszki z wybranej kategorii zostały już przerobione. Aby kontynuować bieżącą sesję, wybierz „Wszystkie” albo inną kategorię.':' W tej sesji pozostało jeszcze '+remaining+' fiszek z wybranej kategorii.';
- el('finishText').textContent='Wynik tej serii: '+good+' poprawnych, '+bad+' błędnych.'+(adaptiveMode?' Terminy kolejnych powtórek zostały zaktualizowane osobno dla obu kierunków.':' Harmonogram adaptacyjny został zaktualizowany.')+sessionMessage;
+ let sessionMessage=adaptiveMode?' Zakończono serię w trybie Fiszoteka. Pozostałe dostępne kierunki: '+remaining+'.':remainingAll===0?' Wszystkie fiszki w słowniku zostały przerobione. Przy następnym rozpoczęciu nauki zacznie się nowa sesja.':remaining===0?' Wszystkie fiszki z wybranej kategorii zostały już przerobione. Aby kontynuować bieżącą sesję, wybierz „Wszystkie” albo inną kategorię.':' W tej sesji pozostało jeszcze '+remaining+' fiszek z wybranej kategorii.';
+ el('finishText').textContent='Wynik tej serii: '+good+' poprawnych, '+bad+' błędnych.'+(adaptiveMode?' Harmonogram Fiszoteki został zaktualizowany.':'')+sessionMessage;
 }
 el('resetSession').onclick=resetSession;
 el('start').onclick=start;el('abort').onclick=()=>{if(confirm('Przerwać naukę? Dotychczasowe odpowiedzi zostaną zapisane.')){if('speechSynthesis'in window)speechSynthesis.cancel();el('study').classList.add('hidden');el('setup').classList.remove('hidden')}};el('reveal').onclick=reveal;el('speak').onclick=()=>speak(current.es);el('known').onclick=()=>rate(true);el('missed').onclick=()=>rate(false);el('again').onclick=()=>{el('finish').classList.add('hidden');el('setup').classList.remove('hidden')};
