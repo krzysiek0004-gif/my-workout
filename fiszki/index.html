@@ -289,7 +289,7 @@ function finish(){
  updateSourceCounts();
  el('study').classList.add('hidden');el('finish').classList.remove('hidden');let counts={new:0,review:0,hard:0};cards.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);el('newN').textContent=counts.new;el('reviewN').textContent=counts.review;el('hardN').textContent=counts.hard;
  const directions=adaptiveDirections;
- const remaining=adaptiveMode?cards.reduce((sum,c)=>sum+directions.filter(d=>adaptiveDue(c,d)).length,0):cards.filter(c=>(sessionFilter==='all'||c.status===sessionFilter)&&!sessionDone.has(String(c.id))).length;
+ const remaining=adaptiveMode?cards.reduce((sum,c)=>sum+directions.filter(d=>adaptiveAvailable(c,d)).length,0):cards.filter(c=>(sessionFilter==='all'||c.status===sessionFilter)&&!sessionDone.has(String(c.id))).length;
  const remainingAll=cards.filter(c=>!sessionDone.has(String(c.id))).length;
  let sessionMessage=adaptiveMode?' Zakończono serię w trybie Fiszoteka. Pozostałe dostępne kierunki: '+remaining+'.':remainingAll===0?' Wszystkie fiszki w słowniku zostały przerobione. Przy następnym rozpoczęciu nauki zacznie się nowa sesja.':remaining===0?' Wszystkie fiszki z wybranej kategorii zostały już przerobione. Aby kontynuować bieżącą sesję, wybierz „Wszystkie” albo inną kategorię.':' W tej sesji pozostało jeszcze '+remaining+' fiszek z wybranej kategorii.';
  el('finishText').textContent='Wynik tej serii: '+good+' poprawnych, '+bad+' błędnych.'+(adaptiveMode?' Harmonogram Fiszoteki został zaktualizowany.':'')+sessionMessage;
