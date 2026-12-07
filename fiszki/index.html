@@ -220,7 +220,7 @@ function start(){
    const next=future.length?Math.min(...future):0;
    alert(next?'Wszystkie słowa są już zaplanowane. Najbliższa powtórka: '+new Date(next).toLocaleString('pl-PL')+'.':'Nie znaleziono słów do nauki w wybranym kierunku.');return;
   }
-  queue=shuffle(due).slice(0,n);
+  queue=shuffle(due);
  }else{
   const pool=cards.filter(c=>filter==='all'||c.status===filter);
   if(!pool.length){alert('W tej kategorii nie ma jeszcze fiszek.');return}
@@ -282,7 +282,7 @@ function reveal(){if(revealed)return;revealed=true;el('answerArea').classList.re
 function rate(known){
  current.seen=(current.seen||0)+1;if(adaptiveMode)updateAdaptive(current,dir,known);
  if(known){good++;current.correct=(current.correct||0)+1;if(current.status==='new')current.status='review';else if(current.status==='hard'&&current.correct>=2)current.status='review';if(!adaptiveMode){sessionDone.add(String(current.id));saveSessionDone()}results.push({card:current,known:true,direction:dir})}
- else{bad++;current.wrong=(current.wrong||0)+1;current.status='hard';results.push({card:current,known:false,direction:dir})}
+ else{bad++;current.wrong=(current.wrong||0)+1;current.status='hard';results.push({card:current,known:false,direction:dir});if(adaptiveMode)queue.push({card:current,dir})}
  save();index++;nextCard();
 }
 function finish(){
