@@ -87,7 +87,7 @@ const SEED=[
 ['hola','cześć','👋'],['gracias','dziękuję','🙏'],['por favor','proszę','🙂'],['agua','woda','💧'],['comida','jedzenie','🍽️'],['pan','chleb','🍞'],['leche','mleko','🥛'],['manzana','jabłko','🍎'],['naranja','pomarańcza','🍊'],['aguacate','awokado','🥑'],['pera','gruszka','🍐'],['melocotón','brzoskwinia','🍑'],['fresa','truskawka','🍓'],['pollo','kurczak','🍗'],['pescado','ryba','🐟'],['carne','mięso','🥩'],['huevo','jajko','🥚'],['arroz','ryż','🍚'],['patata','ziemniak','🥔'],['cebolla','cebula','🧅'],['ajo','czosnek','🧄'],['tomate','pomidor','🍅'],['lechuga','sałata','🥬'],['calabacín','cukinia','🥒'],['calabaza','dynia','🎃'],['zanahoria','marchew','🥕'],['pepino','ogórek','🥒'],['limón','cytryna','🍋'],['cortar','kroić','🔪'],['trocear','pokroić na kawałki','🔪'],['filetear','filetować','🐟'],['sin espinas','bez ości','🐟'],['detrás','z tyłu','↩️'],['al fondo','w głębi','🏞️'],['delante','z przodu','➡️'],['sin','bez','🚫'],['con','z','➕'],['barato','tani','🏷️'],['caro','drogi','💶'],['joven','młody','🧑'],['tarde','późno / popołudnie','🌇'],['mañana','jutro / rano','🌅'],['ahora','teraz','⏰'],['siempre','zawsze','♾️'],['nunca','nigdy','🚫'],['quiero','chcę','🙋'],['tengo','mam','✋'],['voy a','zamierzam','🚶'],['aparte','osobno','↔️'],['entero','w całości','🍗'],['pedazos','kawałki','🧩'],['cabeza','głowa','🙂'],['sopa','zupa','🥣'],['mercado','targ','🛒'],['tienda','sklep','🏪'],['¿cuánto cuesta?','ile to kosztuje?','💶'],['buen provecho','smacznego','🍴'],['la pechuga','pierś z kurczaka','🍗'],['el cuchillo','nóż','🔪'],['la espalda','plecy','🧍'],['caliente','gorący','🔥']
 ];
 const KEY='espl_cards_v1',VOICE='espl_voice_v1',SESSION_KEY='espl_session_done_v1';
-let cards=load(),queue=[],index=0,good=0,bad=0,missedQueue=[],results=[],current=null,currentQueueItem=null,dir='es-pl',revealed=false,wordSort='newest',sessionFilter='all',adaptiveMode=false;
+let cards=load(),queue=[],index=0,good=0,bad=0,missedQueue=[],results=[],current=null,currentQueueItem=null,dir='es-pl',revealed=false,wordSort='newest',sessionFilter='all',adaptiveMode=false,adaptiveDirections=['es-pl','pl-es'];
 let editingWordId=null;
 let sessionDone=loadSessionDone();
 function loadSessionDone(){try{const value=JSON.parse(localStorage.getItem(SESSION_KEY)||'[]');return new Set(Array.isArray(value)?value.map(String):[])}catch(e){return new Set()}}
@@ -128,6 +128,8 @@ function updateAdaptive(card,direction,known){
  else{p.wrong++;p.lapses++;p.level=0;p.needsRecovery=true;p.dueAt=now+ADAPTIVE_RETRY_MS}
 }
 updateSourceCounts();
+window.addEventListener('focus',updateSourceCounts);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateSourceCounts()});
 function showTab(name){['learn','words','studywords','settings'].forEach(x=>el(x).classList.toggle('hidden',x!==name));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(name==='words')renderWords();if(name==='studywords')renderHardWords()}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 let currentAudio=null,revealSpeechTimer=null;
@@ -208,9 +210,9 @@ function updateProgress(){let total=good+bad+1;el('counter').textContent=Math.mi
 function start(){
  dir=el('direction').value;
  const n=Math.max(1,Math.min(200,Number(el('count').value)||20)),filter=el('source').value;
- adaptiveMode=filter==='progressive';sessionFilter=filter;
+ adaptiveMode=filter==='progressive';sessionFilter=filter;adaptiveDirections=dir==='mixed'?['es-pl','pl-es']:[dir];
  if(adaptiveMode){
-  const directions=dir==='mixed'?['es-pl','pl-es']:[dir],due=[];
+  const directions=adaptiveDirections,due=[];
   cards.forEach(card=>{for(const d of directions)if(adaptiveDue(card,d))due.push({card,dir:d})});
   if(!due.length){
    const future=cards.flatMap(c=>directions.map(d=>adaptiveData(c)[d].dueAt)).filter(t=>t>Date.now());
@@ -285,7 +287,7 @@ function rate(known){
 function finish(){
  updateSourceCounts();
  el('study').classList.add('hidden');el('finish').classList.remove('hidden');let counts={new:0,review:0,hard:0};cards.forEach(c=>counts[c.status]=(counts[c.status]||0)+1);el('newN').textContent=counts.new;el('reviewN').textContent=counts.review;el('hardN').textContent=counts.hard;
- const directions=dir==='mixed'?['es-pl','pl-es']:[dir];
+ const directions=adaptiveDirections;
  const remaining=adaptiveMode?cards.reduce((sum,c)=>sum+directions.filter(d=>adaptiveDue(c,d)).length,0):cards.filter(c=>(sessionFilter==='all'||c.status===sessionFilter)&&!sessionDone.has(String(c.id))).length;
  const remainingAll=cards.filter(c=>!sessionDone.has(String(c.id))).length;
  let sessionMessage=adaptiveMode?' Zakończono serię powtórek adaptacyjnych. Pozostałe zaległe kierunki: '+remaining+'.':remainingAll===0?' Wszystkie fiszki w słowniku zostały przerobione. Przy następnym rozpoczęciu nauki zacznie się nowa sesja.':remaining===0?' Wszystkie fiszki z wybranej kategorii zostały już przerobione. Aby kontynuować bieżącą sesję, wybierz „Wszystkie” albo inną kategorię.':' W tej sesji pozostało jeszcze '+remaining+' fiszek z wybranej kategorii.';
