@@ -1,4 +1,4 @@
-const CACHE='fiszki-espl-v38';
+const CACHE='fiszki-espl-v39';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon.svg'];
 
 self.addEventListener('install',event=>{
