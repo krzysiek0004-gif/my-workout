@@ -87,7 +87,7 @@ const SEED=[
 ['hola','cześć','👋'],['gracias','dziękuję','🙏'],['por favor','proszę','🙂'],['agua','woda','💧'],['comida','jedzenie','🍽️'],['pan','chleb','🍞'],['leche','mleko','🥛'],['manzana','jabłko','🍎'],['naranja','pomarańcza','🍊'],['aguacate','awokado','🥑'],['pera','gruszka','🍐'],['melocotón','brzoskwinia','🍑'],['fresa','truskawka','🍓'],['pollo','kurczak','🍗'],['pescado','ryba','🐟'],['carne','mięso','🥩'],['huevo','jajko','🥚'],['arroz','ryż','🍚'],['patata','ziemniak','🥔'],['cebolla','cebula','🧅'],['ajo','czosnek','🧄'],['tomate','pomidor','🍅'],['lechuga','sałata','🥬'],['calabacín','cukinia','🥒'],['calabaza','dynia','🎃'],['zanahoria','marchew','🥕'],['pepino','ogórek','🥒'],['limón','cytryna','🍋'],['cortar','kroić','🔪'],['trocear','pokroić na kawałki','🔪'],['filetear','filetować','🐟'],['sin espinas','bez ości','🐟'],['detrás','z tyłu','↩️'],['al fondo','w głębi','🏞️'],['delante','z przodu','➡️'],['sin','bez','🚫'],['con','z','➕'],['barato','tani','🏷️'],['caro','drogi','💶'],['joven','młody','🧑'],['tarde','późno / popołudnie','🌇'],['mañana','jutro / rano','🌅'],['ahora','teraz','⏰'],['siempre','zawsze','♾️'],['nunca','nigdy','🚫'],['quiero','chcę','🙋'],['tengo','mam','✋'],['voy a','zamierzam','🚶'],['aparte','osobno','↔️'],['entero','w całości','🍗'],['pedazos','kawałki','🧩'],['cabeza','głowa','🙂'],['sopa','zupa','🥣'],['mercado','targ','🛒'],['tienda','sklep','🏪'],['¿cuánto cuesta?','ile to kosztuje?','💶'],['buen provecho','smacznego','🍴'],['la pechuga','pierś z kurczaka','🍗'],['el cuchillo','nóż','🔪'],['la espalda','plecy','🧍'],['caliente','gorący','🔥']
 ];
 const KEY='espl_cards_v1',VOICE='espl_voice_v1',SESSION_KEY='espl_session_done_v1';
-let cards=load(),queue=[],index=0,good=0,bad=0,results=[],current=null,currentQueueItem=null,dir='es-pl',revealed=false,wordSort='newest',sessionFilter='all',adaptiveMode=false,adaptiveDirections=['es-pl','pl-es'];
+let cards=load(),queue=[],repeatQueue=[],index=0,good=0,bad=0,results=[],current=null,currentQueueItem=null,dir='es-pl',revealed=false,wordSort='newest',sessionFilter='all',adaptiveMode=false,adaptiveDirections=['es-pl','pl-es'];
 let editingWordId=null;
 let sessionDone=loadSessionDone();
 function loadSessionDone(){try{const value=JSON.parse(localStorage.getItem(SESSION_KEY)||'[]');return new Set(Array.isArray(value)?value.map(String):[])}catch(e){return new Set()}}
@@ -228,11 +228,12 @@ function start(){
   if(!remaining.length){if(cards.every(c=>sessionDone.has(String(c.id)))){sessionDone.clear();saveSessionDone();remaining=pool}else{alert('W tej sesji przerobiłeś już wszystkie fiszki z wybranej kategorii. Wybierz „Wszystkie” albo inną kategorię, aby kontynuować bieżącą sesję.');return}}
   queue=shuffle(remaining).slice(0,n).map(card=>({card,dir:dir==='mixed'?(Math.random()<.5?'es-pl':'pl-es'):dir}));
  }
- index=0;good=0;bad=0;results=[];el('setup').classList.add('hidden');el('finish').classList.add('hidden');el('study').classList.remove('hidden');nextCard();
+ index=0;repeatQueue=[];good=0;bad=0;results=[];el('setup').classList.add('hidden');el('finish').classList.add('hidden');el('study').classList.remove('hidden');nextCard();
 }
 function shuffle(a){return [...a].sort(()=>Math.random()-.5)}
 function nextCard(){
  if(revealSpeechTimer){clearTimeout(revealSpeechTimer);revealSpeechTimer=null}
+ if(index>=queue.length&&adaptiveMode&&repeatQueue.length){queue.push(...repeatQueue);repeatQueue=[]}
  if(index>=queue.length){finish();return}
  currentQueueItem=queue[index];current=currentQueueItem.card;dir=currentQueueItem.dir;revealed=false;
  el('answerArea').classList.add('hidden');el('rating').classList.add('hidden');el('reveal').classList.remove('hidden');
@@ -282,7 +283,7 @@ function reveal(){if(revealed)return;revealed=true;el('answerArea').classList.re
 function rate(known){
  current.seen=(current.seen||0)+1;if(adaptiveMode)updateAdaptive(current,dir,known);
  if(known){good++;current.correct=(current.correct||0)+1;if(current.status==='new')current.status='review';else if(current.status==='hard'&&current.correct>=2)current.status='review';if(!adaptiveMode){sessionDone.add(String(current.id));saveSessionDone()}results.push({card:current,known:true,direction:dir})}
- else{bad++;current.wrong=(current.wrong||0)+1;current.status='hard';results.push({card:current,known:false,direction:dir});if(adaptiveMode)queue.push({card:current,dir})}
+ else{bad++;current.wrong=(current.wrong||0)+1;current.status='hard';results.push({card:current,known:false,direction:dir});if(adaptiveMode)repeatQueue.push({card:current,dir})}
  save();index++;nextCard();
 }
 function finish(){
